@@ -863,12 +863,7 @@
   <h2>الإقرار بالاطلاع والموافقة</h2>
   <p>يُرجى تعبئة بياناتك أدناه والموافقة على بنود اللائحة. سيتم إرسال نسخة رسمية إلى إدارة الموارد البشرية تلقائياً.</p>
 
-  <form id="ackForm" action="https://formsubmit.co/hr@arsann.com" method="POST">
-    <!-- FormSubmit configuration -->
-    <input type="hidden" name="_subject" value="إقرار جديد بلائحة تنظيم العمل - أرسان">
-    <input type="hidden" name="_captcha" value="false">
-    <input type="hidden" name="_template" value="table">
-    <input type="hidden" name="_next" value="https://formsubmit.co/thanks">
+  <form id="ackForm">
     <input type="hidden" name="تاريخ_الإقرار" id="ackDate">
 
     <div class="form-grid">
@@ -886,7 +881,7 @@
       </div>
       <div class="form-group">
         <label>رقم الجوال <span class="req">*</span></label>
-        <input type="tel" name="رقم_الجوال" required pattern="05[0-9]{8}" maxlength="10" placeholder="05xxxxxxxx">
+        <input type="tel" name="رقم_الجوال" required pattern="(\+?966|0)?5[0-9]{8}" placeholder="05xxxxxxxx أو +9665xxxxxxxx">
       </div>
       <div class="form-group">
         <label>القسم / الإدارة <span class="req">*</span></label>
@@ -930,7 +925,7 @@
 </main>
 
 <!-- SUCCESS MODAL -->
-<div class="modal" id="successModal">
+<div class="modal" id="successModal" onclick="if(event.target===this)this.classList.remove('show')">
   <div class="modal-content">
     <div class="modal-icon">✓</div>
     <h3>تم تسجيل إقرارك بنجاح</h3>
@@ -946,6 +941,13 @@
 </footer>
 
 <script>
+  // ============================================================
+  // ⚙️ INTEGRATION CONFIG — استبدل هذا الرابط برابط Google Apps Script Web App
+  // ============================================================
+  const GOOGLE_SHEETS_ENDPOINT = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+  // مثال: https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxxx/exec
+  // ============================================================
+
   // Progress bar
   window.addEventListener('scroll', () => {
     const h = document.documentElement;
@@ -956,12 +958,56 @@
   // Set ack date
   document.getElementById('ackDate').value = new Date().toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh' });
 
-  // Form submission with feedback
-  document.getElementById('ackForm').addEventListener('submit', function(e) {
+  // Form submission → Google Sheets
+  document.getElementById('ackForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
     const btn = document.getElementById('submitBtn');
+    const form = e.target;
+
+    // Guard: ensure the endpoint URL has been configured
+    if (!GOOGLE_SHEETS_ENDPOINT || GOOGLE_SHEETS_ENDPOINT.includes('PASTE_YOUR') || !GOOGLE_SHEETS_ENDPOINT.startsWith('https://script.google.com/')) {
+      alert('⚠️ النموذج غير مفعّل بعد. يُرجى التواصل مع إدارة الموارد البشرية.\n\n(للمسؤول: استبدل قيمة GOOGLE_SHEETS_ENDPOINT برابط Web App الخاص بـ Apps Script)');
+      return;
+    }
+
     btn.disabled = true;
     btn.innerText = '⏳ جاري الإرسال...';
-    // Form will submit normally to FormSubmit.co; success modal can be shown via _next redirect customization
+
+    try {
+      // Convert form to URL-encoded params (most reliable for Apps Script doPost)
+      const formData = new FormData(form);
+      const params = new URLSearchParams();
+      for (const [key, value] of formData.entries()) {
+        params.append(key, value);
+      }
+      params.append('user_agent', navigator.userAgent);
+      params.append('timestamp_iso', new Date().toISOString());
+
+      await fetch(GOOGLE_SHEETS_ENDPOINT, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: params.toString()
+      });
+
+      // Success — show modal, lock form, scroll into view
+      document.getElementById('successModal').classList.add('show');
+      form.reset();
+      // Lock the form to prevent accidental double submission
+      Array.from(form.elements).forEach(el => el.disabled = true);
+      btn.innerText = '✓ تم تسجيل الإقرار';
+      // Smooth scroll so user sees the modal even on long pages
+      document.getElementById('successModal').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (err) {
+      alert('حدث خطأ في الإرسال. يُرجى المحاولة مرة أخرى أو التواصل مع HR.\n' + err.message);
+      btn.disabled = false;
+      btn.innerText = '📝 تسجيل الإقرار وإرساله';
+    }
+  });
+
+  // Close modal on Escape key
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.getElementById('successModal').classList.remove('show');
   });
 </script>
 
